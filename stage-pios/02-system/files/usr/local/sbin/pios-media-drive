@@ -1,0 +1,42 @@
+#!/bin/bash
+# Lets the media apps run from the SSD with or without the media drive.
+#   prepare   without a drive: make empty, write-protected folders for the apps to point at
+#   attached  a drive was mounted: restart the running media apps so they see it
+#   removed   the drive goes away: let go of it, then start the apps again without it
+set -euo pipefail
+root=/mnt/media; view=/run/pios/media
+folders=(.nodrive/library2 audioBookShelf/{books,podcasts,summary,stories} tv_shows movies downloads/audiobooks reorganised_songs)
+media_apps() {   # running containers of the media group that use the drive
+    docker ps -q --filter label=com.docker.compose.project=media | while read -r id; do
+        if grep -qE "^($root|$view)" <<< "$(docker inspect -f '{{range .Mounts}}{{println .Source}}{{end}}' "$id")"; then echo "$id"; fi
+    done
+}
+case ${1:-} in
+prepare)
+    mkdir -p /run/pios
+    if mountpoint -q "$root"; then ln -sfn "$root" "$view"; exit 0; fi
+    ln -sfn "$root/.nodrive" "$view"
+    chattr -R -i "$root"
+    for f in "${folders[@]}"; do mkdir -p "$root/$f"; done
+    chattr -R +i "$root"    # not even root in a container can write here
+    ;;
+attached)
+    mkdir -p /run/pios
+    # Only this folder is created: an empty movies or tv_shows folder would make Emby forget them.
+    mkdir -p "$root/library2" || true
+    ln -sfn "$root" "$view"
+    systemctl -q is-active docker || exit 0
+    mapfile -t ids < <(media_apps)
+    # one by one: an app whose folder is not on this drive must not hold back the others
+    for id in "${ids[@]}"; do docker restart "$id" || echo "could not start $(docker inspect -f '{{.Name}}' "$id")"; done
+    ;;
+removed)
+    systemctl -q is-active docker || exit 0
+    [ "$(systemctl is-system-running)" != stopping ] || exit 0
+    mapfile -t ids < <(media_apps)
+    [ "${#ids[@]}" = 0 ] && exit 0
+    docker stop "${ids[@]}"
+    systemd-run -q --collect --on-active=5 /bin/bash -c "/usr/local/sbin/pios-media-drive prepare; docker start ${ids[*]}"
+    ;;
+*) sed -n '2,5s/^# //p' "$0"; exit 2 ;;
+esac

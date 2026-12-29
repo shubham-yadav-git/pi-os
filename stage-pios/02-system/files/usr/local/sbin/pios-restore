@@ -71,7 +71,16 @@ cp "$src"/db/session_name.session* /data/apps/forwarder/ 2>/dev/null || echo "Te
 # App secrets: from the old compose file straight into a root-only file, never printed.
 {
     echo TZ=Asia/Kolkata
-    sed -nE 's/^ *- (ABS_TOKEN|ABS_LIBRARY|ABS_FOLDER|QBT_USER|QBT_PASS)=(.*)$/\1=\2/p' "$old/appData/audiobookbay/docker-compose.yml"
+    sed -nE 's/^ *- (ABS_TOKEN|ABS_LIBRARY|ABS_FOLDER|QBT_USER|QBT_PASS)=(.*)$/\1 \2/p' "$old/appData/audiobookbay/docker-compose.yml" |
+    while read -r key val; do
+        # a value like ${NAME} is looked up in the .env file beside it
+        if [[ $val =~ ^\$\{([A-Z_]+)\}$ ]]; then
+            val=$(sed -n "s/^${BASH_REMATCH[1]}=//p" "$old/appData/audiobookbay/.env" | tail -1)
+            val=${val#[\"\']}; val=${val%[\"\']}
+        fi
+        [ -n "$val" ] || echo "no value found for $key" >&2
+        printf "%s='%s'\n" "$key" "$val"
+    done
 } > /data/config/media.env
 echo TZ=Asia/Kolkata > /data/config/home.env
 install -m 0600 "$old/.config/rclone/rclone.conf" /data/config/rclone.conf

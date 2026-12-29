@@ -1,7 +1,10 @@
 name: media
 # Images pinned to the versions running on 2026-12-29.
+# Programs, settings and databases live on /data (SSD). Only media comes from /mnt/media.
+# Without a media drive, /mnt/media holds empty, write-protected folders (see pios-media-drive),
+# so the apps run but cannot fill the SSD. Attaching or removing the drive restarts them.
 x-common: &common
-  restart: on-failure   # systemd starts the group, so nothing runs without the media drive
+  restart: on-failure   # systemd starts the group at boot
   environment: &env { PUID: "1000", PGID: "1000", TZ: "${TZ:-Asia/Kolkata}" }
 x-health: &health { interval: 60s, timeout: 10s, retries: 5, start_period: 5m }
 
@@ -13,8 +16,10 @@ services:
     mem_limit: 1536m
     volumes:
       - { type: bind, source: /data/apps/emby/config, target: /config, bind: { create_host_path: false } }
-      - { type: bind, source: /mnt/media, target: /mnt/media }
-      - { type: bind, source: /mnt/media/library2, target: /media, bind: { create_host_path: false } }
+      # Emby deletes library entries whose folder is empty, but keeps them if it is absent.
+      # So it gets a view (a link set by pios-media-drive) that hides the folders without a drive.
+      - { type: bind, source: /run/pios/media, target: /mnt/media, bind: { create_host_path: false } }
+      - { type: bind, source: /run/pios/media/library2, target: /media, bind: { create_host_path: false } }
     healthcheck: { <<: *health, test: [CMD, curl, -fsS, "http://localhost:8096/emby/System/Info/Public"] }
 
   audiobookshelf:

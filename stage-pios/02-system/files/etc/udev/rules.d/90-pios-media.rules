@@ -1,0 +1,2 @@
+# Mount a drive labelled "media" when it is plugged in while the system is running.
+ACTION=="add|change", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="media", ENV{SYSTEMD_WANTS}+="mnt-media.mount"

@@ -10,7 +10,7 @@ fi
 
 cat >> "${ROOTFS_DIR}/etc/fstab" <<'EOF'
 LABEL=pios-data  /data       ext4  defaults,noatime,nofail,x-systemd.device-timeout=60s  0  2
-LABEL=media      /mnt/media  auto  noatime,nofail,x-systemd.device-timeout=15s  0  0
+LABEL=media      /mnt/media  auto  noatime,nofail,x-systemd.device-timeout=5s  0  0
 EOF
 
 sed -i '1s/$/ quiet loglevel=3 panic=10/' "${ROOTFS_DIR}/boot/firmware/cmdline.txt"
@@ -23,7 +23,7 @@ on_chroot <<'EOF'
 systemctl disable docker.service docker.socket containerd.service
 systemctl enable ssh.service tailscaled.service pios-firstboot.service pios-health.timer pios-backup.timer nftables.service
 systemctl set-default multi-user.target
-systemctl enable pios.target
+systemctl enable pios.target pios-media-drive.service
 systemctl --global enable ytplayer.service
 # Not needed on every boot of a server.
 systemctl disable e2scrub_reap.service udisks2.service

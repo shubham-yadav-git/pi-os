@@ -1,0 +1,14 @@
+[Unit]
+Description=pi-os: media apps follow the media drive
+BindsTo=mnt-media.mount
+After=mnt-media.mount docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pios-media-drive attached
+ExecStop=/usr/local/sbin/pios-media-drive removed
+TimeoutSec=3min
+
+[Install]
+WantedBy=mnt-media.mount
