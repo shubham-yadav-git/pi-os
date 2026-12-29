@@ -1,0 +1,27 @@
+# Private notes about the real machine (IPs, ports, weak spots)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+inventory*.md
+plan.md
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_*
+secrets/
+
+# Backups, dumps and built images
+backups/
+*.sql
+*.dump
+*.img
+*.img.*
+*.zip
+deploy/
+work/
+
+.DS_Store
