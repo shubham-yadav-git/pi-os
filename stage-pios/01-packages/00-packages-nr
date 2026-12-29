@@ -1,0 +1,5 @@
+docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin
+tailscale
+caddy samba rclone fuse3
+unattended-upgrades nftables smartmontools sqlite3 jq
+pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth

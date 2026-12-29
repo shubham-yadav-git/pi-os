@@ -1,0 +1,45 @@
+#!/bin/bash
+# First boot only. Layout: 1 boot | 2 system (24 GiB) | 24 GiB reserved | 3 data (the rest)
+# Only ever adds partition 3 in free space on the disk it booted from.
+set -euo pipefail
+ROOT_END_MIB=${ROOT_END_MIB:-24576}
+DATA_START_MIB=${DATA_START_MIB:-49152}
+MIN_DATA_MIB=${MIN_DATA_MIB:-8192}
+DONE=${DONE:-/var/lib/pios/partitions-done}
+
+root=${ROOT_PART:-$(findmnt -no SOURCE /)}
+kname=$(lsblk -no KNAME "$root")
+disk=/dev/$(lsblk -no PKNAME "$root" | head -1)
+part() { case $disk in *[0-9]) echo "${disk}p$1" ;; *) echo "$disk$1" ;; esac; }
+[ "/dev/$kname" = "$(part 2)" ] || { echo "unexpected layout: root is $root, not partition 2"; exit 1; }
+
+size_mib=$(( $(blockdev --getsize64 "$disk") / 1048576 ))
+need=$(( DATA_START_MIB + MIN_DATA_MIB ))
+[ "$size_mib" -ge "$need" ] || { echo "disk has $size_mib MiB, need $need MiB"; exit 1; }
+
+end_mib=$(( ( $(partx -go END -n 2 "$disk") + 1 ) / 2048 ))
+if [ "$end_mib" -lt "$ROOT_END_MIB" ]; then
+    # sfdisk keeps the disk ID, which root=PARTUUID= depends on.
+    start=$(partx -go START -n 2 "$disk" | tr -d ' ')
+    echo "start=$start, size=$(( ROOT_END_MIB * 2048 - start ))" | sfdisk --no-reread --no-tell-kernel -N 2 "$disk"
+    partx -u -n 2 "$disk"
+fi
+resize2fs "$(part 2)"
+
+if [ ! -b "$(part 3)" ]; then
+    echo "start=$(( DATA_START_MIB * 2048 )), type=83" | sfdisk --append --no-reread --no-tell-kernel "$disk"
+    partx -a -n 3 "$disk"
+    udevadm settle || true
+fi
+# The device node can appear a moment after the partition does.
+for _ in $(seq 1 50); do [ -b "$(part 3)" ] && break; sleep 0.2; done
+# An unreadable partition looks empty to blkid, so never format one that fails to read.
+dd if="$(part 3)" of=/dev/null bs=1M count=4 status=none || { echo "cannot read partition 3; not formatting"; exit 1; }
+if [ -z "$(blkid -p -o value -s TYPE "$(part 3)" || true)" ]; then
+    mkfs.ext4 -q -L pios-data "$(part 3)"
+    udevadm settle || true
+elif [ "$(blkid -p -o value -s LABEL "$(part 3)")" != pios-data ]; then
+    echo "partition 3 already holds something else; leaving it alone"; exit 1
+fi
+mkdir -p "$(dirname "$DONE")"
+touch "$DONE"

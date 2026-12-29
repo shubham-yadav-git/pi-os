@@ -1,0 +1,29 @@
+name: home
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+    restart: on-failure
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    mem_limit: 1g
+    environment: { TZ: "${TZ:-Asia/Kolkata}" }
+    volumes:
+      - { type: bind, source: /data/apps/homeassistant, target: /config, bind: { create_host_path: false } }
+      - { type: bind, source: /run/dbus, target: /run/dbus, read_only: true }
+    healthcheck: { test: [CMD, curl, -fsS, -o, /dev/null, "http://localhost:8123/"], interval: 60s, timeout: 10s, retries: 5, start_period: 5m }
+
+  # TODO: pin these two to the exact versions on the old system when it is back online.
+  music-assistant:
+    image: ghcr.io/music-assistant/server:latest
+    restart: on-failure
+    network_mode: host
+    mem_limit: 1g
+    volumes:
+      - { type: bind, source: /data/apps/music-assistant, target: /data, bind: { create_host_path: false } }
+
+  bgutil-pot-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
+    restart: on-failure
+    command: ["--host", "0.0.0.0"]
+    mem_limit: 256m
+    ports: ["127.0.0.1:4416:4416"]

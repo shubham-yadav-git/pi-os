@@ -1,0 +1,9 @@
+[Unit]
+Description=pi-os: container health check
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target

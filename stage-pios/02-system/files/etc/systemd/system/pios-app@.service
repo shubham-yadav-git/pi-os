@@ -1,0 +1,17 @@
+[Unit]
+Description=pi-os app group: %i
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/data/config/%i.env
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/pios/apps/%i
+ExecStart=/usr/bin/docker compose --env-file /data/config/%i.env up -d --remove-orphans
+ExecStop=/usr/bin/docker compose --env-file /data/config/%i.env stop
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target

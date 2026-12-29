@@ -1,0 +1,12 @@
+name: Build image
+on: workflow_dispatch   # manual only
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm   # native arm64, no emulation
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: pi-os-image, path: work/pi-gen/deploy/, retention-days: 7, compression-level: 0 }

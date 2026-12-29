@@ -1,0 +1,8 @@
+[Unit]
+Description=pi-os: restart containers that report unhealthy
+After=docker.service
+Requisite=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pios-health

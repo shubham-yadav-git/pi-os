@@ -1,0 +1,95 @@
+name: media
+# Images pinned to the versions running on 2026-12-29.
+x-common: &common
+  restart: on-failure   # systemd starts the group, so nothing runs without the media drive
+  environment: &env { PUID: "1000", PGID: "1000", TZ: "${TZ:-Asia/Kolkata}" }
+x-health: &health { interval: 60s, timeout: 10s, retries: 5, start_period: 5m }
+
+services:
+  emby:
+    <<: *common
+    image: ghcr.io/linuxserver/emby@sha256:7db38baaa3e6adb80b77ca012581cc744a6cb07d80adafa034763b20a6313b88
+    network_mode: host
+    mem_limit: 1536m
+    volumes:
+      - { type: bind, source: /data/apps/emby/config, target: /config, bind: { create_host_path: false } }
+      - { type: bind, source: /mnt/media, target: /mnt/media }
+      - { type: bind, source: /mnt/media/library2, target: /media, bind: { create_host_path: false } }
+    healthcheck: { <<: *health, test: [CMD, curl, -fsS, "http://localhost:8096/emby/System/Info/Public"] }
+
+  audiobookshelf:
+    <<: *common
+    image: ghcr.io/advplyr/audiobookshelf@sha256:581d68b2a6fc7ebf58d81c878a9f387cbbc0d88ac9d37b298b9cee10168af85b
+    mem_limit: 768m
+    ports: ["13378:80"]
+    volumes:
+      - { type: bind, source: /data/apps/audiobookshelf/config, target: /config, bind: { create_host_path: false } }
+      - { type: bind, source: /data/apps/audiobookshelf/metadata, target: /metadata, bind: { create_host_path: false } }
+      - { type: bind, source: /mnt/media/audioBookShelf, target: /audiobooks, bind: { create_host_path: false } }
+      # rslave: a later OneDrive mount or remount shows up inside the container
+      - { type: bind, source: /data/onedrive-audiobooks, target: /onedrive-audiobooks, read_only: true, bind: { create_host_path: true, propagation: rslave } }
+    healthcheck: { <<: *health, test: [CMD, node, -e, "fetch('http://localhost:80/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"] }
+
+  sonarr:
+    <<: *common
+    image: ghcr.io/hotio/sonarr@sha256:20cf6013b2b35c035f9ce7d5e8149eccf03c933c58ea40a9bd397e57a6dee714
+    environment: { <<: *env, UMASK: "002" }
+    mem_limit: 768m
+    ports: ["8989:8989"]
+    volumes:
+      - { type: bind, source: /data/apps/sonarr, target: /config, bind: { create_host_path: false } }
+      - { type: bind, source: /mnt/media/tv_shows, target: /data, bind: { create_host_path: false } }
+      - { type: bind, source: /mnt/media/downloads, target: /downloads, bind: { create_host_path: false } }
+    healthcheck: { <<: *health, test: [CMD, curl, -fsS, "http://localhost:8989/ping"] }
+
+  radarr:
+    <<: *common
+    image: lscr.io/linuxserver/radarr@sha256:06ac318ecb95a34c7b229568dcb4271f02cb5007bb189a0dd67a2032864187ca
+    mem_limit: 768m
+    ports: ["7878:7878"]
+    volumes:
+      - { type: bind, source: /data/apps/radarr, target: /config, bind: { create_host_path: false } }
+      - { type: bind, source: /mnt/media/movies, target: /movies, bind: { create_host_path: false } }
+      - { type: bind, source: /mnt/media/downloads, target: /downloads, bind: { create_host_path: false } }
+    healthcheck: { <<: *health, test: [CMD, curl, -fsS, "http://localhost:7878/ping"] }
+
+  prowlarr:
+    <<: *common
+    image: lscr.io/linuxserver/prowlarr@sha256:1a6cdd0cc2350f8527dab39bc8467c9a2553bbbcf75a2c66f882fc53d73d5deb
+    mem_limit: 512m
+    ports: ["9696:9696"]
+    volumes:
+      - { type: bind, source: /data/apps/prowlarr, target: /config, bind: { create_host_path: false } }
+    healthcheck: { <<: *health, test: [CMD, curl, -fsS, "http://localhost:9696/ping"] }
+
+  qbittorrent:
+    <<: *common
+    image: lscr.io/linuxserver/qbittorrent:4.6.6-r0-ls350
+    environment: { <<: *env, WEBUI_PORT: "8095" }
+    mem_limit: 768m
+    ports: ["8095:8095", "6881:6881", "6881:6881/udp"]
+    volumes:
+      - { type: bind, source: /data/apps/qbittorrent, target: /config, bind: { create_host_path: false } }
+      - { type: bind, source: /mnt/media/downloads, target: /downloads, bind: { create_host_path: false } }
+
+  audiobook-organizer:
+    build: ./organizer
+    restart: on-failure
+    init: true            # passes on the stop signal; it had to be force-killed before
+    mem_limit: 128m
+    ports: ["8765:8765"]
+    volumes:
+      - { type: bind, source: /data/apps/organizer/abs_uploader.py, target: /abs_uploader.py, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: /mnt/media/downloads, target: /downloads, bind: { create_host_path: false } }
+    environment:
+      ABS_URL: http://audiobookshelf:80
+      ABS_TOKEN: ${ABS_TOKEN:?}
+      ABS_LIBRARY: ${ABS_LIBRARY:?}
+      ABS_FOLDER: ${ABS_FOLDER:?}
+      ABS_PROVIDER: audible.in
+      QBT_URL: http://qbittorrent:8095
+      QBT_USER: ${QBT_USER:?}
+      QBT_PASS: ${QBT_PASS:?}
+      WATCH_DIR: /downloads/audiobooks
+      PORT: "8765"
+      CATEGORY: abb-downloader

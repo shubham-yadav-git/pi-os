@@ -1,0 +1,14 @@
+# pi-gen settings. Contains no secrets: user, SSH key and hostname come from
+# cloud-init on first boot (docs/user-data.example).
+IMG_NAME='pi-os'
+PI_GEN_RELEASE='pi-os (unofficial, based on Raspberry Pi OS)'
+RELEASE='trixie'
+TARGET_HOSTNAME='pi'
+LOCALE_DEFAULT='en_GB.UTF-8'
+KEYBOARD_KEYMAP='us'
+KEYBOARD_LAYOUT='English (US)'
+TIMEZONE_DEFAULT='Asia/Kolkata'
+ENABLE_SSH=1
+ENABLE_CLOUD_INIT=1
+DEPLOY_COMPRESSION='xz'
+STAGE_LIST='stage0 stage1 stage2 stage-pios'

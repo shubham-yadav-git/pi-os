@@ -1,0 +1,7 @@
+#!/bin/bash
+# Docker marks containers unhealthy but does not restart them. This does.
+set -u
+docker ps --filter health=unhealthy --format '{{.Names}}' | while read -r name; do
+    echo "restarting unhealthy container: $name"
+    docker restart "$name" </dev/null
+done
