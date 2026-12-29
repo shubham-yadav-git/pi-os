@@ -1,0 +1,6 @@
+# All apps together may use at most 90% of the processor (4 cores = 400%),
+# so SSH, Tailscale and the system always have some left.
+[Unit]
+Description=pi-os: all apps
+[Slice]
+CPUQuota=360%

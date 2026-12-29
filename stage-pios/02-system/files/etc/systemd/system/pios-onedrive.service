@@ -8,6 +8,7 @@ ConditionPathExists=/data/config/rclone.conf
 ConditionPathExists=/data/config/onedrive.env
 
 [Service]
+Slice=pios-apps.slice
 Type=notify
 EnvironmentFile=/data/config/onedrive.env
 ExecStartPre=/usr/bin/mkdir -p /data/onedrive-audiobooks /data/cache/rclone
