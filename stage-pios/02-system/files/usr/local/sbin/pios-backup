@@ -35,7 +35,8 @@ while IFS= read -r -d '' f; do
     fi
 done < <(find apps -xdev -name .cache -prune -o \( -name '*.db' -o -name '*.sqlite' -o -name '*.session' \) -size +0 ! -name 'logs.db' -print0)
 rc=0
-tar -czf "$tmp/files.tar.gz" --warning=no-file-changed --exclude='*.db' --exclude='*.db-*' --exclude='*.sqlite' --exclude='*.sqlite-*' \
+# Emby's artwork (hundreds of MB) is left out: after a restore, refresh metadata in Emby.
+tar -czf "$tmp/files.tar.gz" --exclude=apps/emby/config/metadata --warning=no-file-changed --exclude='*.db' --exclude='*.db-*' --exclude='*.sqlite' --exclude='*.sqlite-*' \
     --exclude='*.session' --exclude='*.session-journal' --exclude=logs --exclude=cache --exclude=.cache --exclude=venv --exclude=MediaCover \
     --exclude=transcoding-temp --exclude=metadata/backups apps config || rc=$?
 [ "$rc" -le 1 ] || exit "$rc"     # 1 only means a file changed while being read
