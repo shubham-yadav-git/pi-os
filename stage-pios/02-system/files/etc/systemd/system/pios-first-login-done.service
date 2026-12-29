@@ -1,0 +1,8 @@
+[Unit]
+Description=pi-os: switch cloud-init off once the first user can log in
+After=cloud-final.service
+ConditionPathExists=!/etc/cloud/cloud-init.disabled
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'h=$(getent passwd 1000 | cut -d: -f6); if [ -s "$h/.ssh/authorized_keys" ]; then touch /etc/cloud/cloud-init.disabled; else echo "no SSH key for the first user yet; leaving cloud-init on"; fi'

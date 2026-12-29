@@ -13,8 +13,18 @@ LABEL=pios-data  /data       ext4  defaults,noatime,nofail,x-systemd.device-time
 LABEL=media      /mnt/media  auto  noatime,nofail,x-systemd.device-timeout=15s  0  0
 EOF
 
+sed -i '1s/$/ quiet loglevel=3 panic=10/' "${ROOTFS_DIR}/boot/firmware/cmdline.txt"
+# No camera or DSI screen to look for, and no rainbow splash.
+sed -i -E 's/^(camera_auto_detect|display_auto_detect)=1/\1=0/' "${ROOTFS_DIR}/boot/firmware/config.txt"
+printf '\n[all]\ndisable_splash=1\nboot_delay=0\n' >> "${ROOTFS_DIR}/boot/firmware/config.txt"
+
 on_chroot <<'EOF'
-systemctl enable pios-firstboot.service pios-app@media.service pios-app@home.service pios-health.timer pios-backup.timer \
-    pios-forwarder.service pios-onedrive.service nftables.service
+# Apps are started by pios.target, after remote access is up.
+systemctl disable docker.service docker.socket containerd.service
+systemctl enable ssh.service tailscaled.service pios-firstboot.service pios-health.timer pios-backup.timer nftables.service
+systemctl set-default pios.target
 systemctl --global enable ytplayer.service
+# Not needed on every boot of a server.
+systemctl disable e2scrub_reap.service udisks2.service
+systemctl mask NetworkManager-wait-online.service
 EOF

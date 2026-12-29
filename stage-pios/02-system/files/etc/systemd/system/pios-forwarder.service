@@ -20,5 +20,3 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/data/apps/forwarder
 
-[Install]
-WantedBy=multi-user.target

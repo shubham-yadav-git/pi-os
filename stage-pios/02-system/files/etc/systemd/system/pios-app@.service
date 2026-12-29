@@ -1,8 +1,7 @@
 [Unit]
 Description=pi-os app group: %i
 Requires=docker.service
-After=docker.service network-online.target
-Wants=network-online.target
+After=docker.service network.target
 ConditionPathExists=/data/config/%i.env
 
 [Service]
@@ -13,5 +12,3 @@ ExecStart=/usr/bin/docker compose --env-file /data/config/%i.env up -d --remove-
 ExecStop=/usr/bin/docker compose --env-file /data/config/%i.env stop
 TimeoutStartSec=15min
 
-[Install]
-WantedBy=multi-user.target

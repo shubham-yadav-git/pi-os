@@ -1,0 +1,7 @@
+# Boot order: 1) network, SSH, Tailscale (multi-user.target)  2) Docker and the apps.
+[Unit]
+Description=pi-os: remote access is up, now start the apps
+Requires=multi-user.target
+After=multi-user.target
+Wants=docker.service pios-app@media.service pios-app@home.service pios-forwarder.service pios-onedrive.service pios-first-login-done.service
+AllowIsolate=yes
