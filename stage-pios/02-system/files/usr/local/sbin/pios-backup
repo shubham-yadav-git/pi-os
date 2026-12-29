@@ -39,6 +39,12 @@ tar -czf "$tmp/files.tar.gz" --warning=no-file-changed --exclude='*.db' --exclud
     --exclude='*.session' --exclude='*.session-journal' --exclude=logs --exclude=cache --exclude=.cache --exclude=venv --exclude=MediaCover \
     --exclude=transcoding-temp --exclude=metadata/backups apps config || rc=$?
 [ "$rc" -le 1 ] || exit "$rc"     # 1 only means a file changed while being read
+# The Echo player lives in the first user's home folder.
+home=$(getent passwd 1000 | cut -d: -f6)
+if [ -d "$home/ytplayer" ]; then
+    tar -czf "$tmp/home.tar.gz" --exclude=venv --exclude=__pycache__ -C "$home" ytplayer
+fi
+( cd "$tmp" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + > SHA256SUMS )
 mv "$tmp" "$dest/$stamp"
 find "$dest" -mindepth 1 -maxdepth 1 -type d -name '20*' | sort | head -n -7 | xargs -r rm -rf
 # shellcheck disable=SC1091
