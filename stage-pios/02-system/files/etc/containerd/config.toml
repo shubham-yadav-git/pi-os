@@ -1,0 +1,4 @@
+# Docker 29 keeps images in containerd's own folder, not in Docker's data-root.
+# Keep them on the data partition so they cannot fill the system partition.
+disabled_plugins = ["cri"]
+root = "/data/containerd"
