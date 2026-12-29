@@ -1,10 +1,11 @@
 #cloud-config
 # After flashing, copy to "user-data" on the bootfs partition and edit.
+# The first user replaces the built-in "pi" user and keeps user ID 1000, which the apps expect.
 # Password login over SSH is off in this image: without a valid key here you cannot get in.
 hostname: pi
 users:
   - name: YOUR_USER
-    groups: [adm, sudo, audio, video, plugdev, netdev, bluetooth]
+    groups: [adm, dialout, sudo, audio, video, plugdev, input, gpio, i2c, spi, netdev, render, bluetooth, docker]
     shell: /bin/bash
     lock_passwd: true
     sudo: "ALL=(ALL) NOPASSWD:ALL"   # needed while the account has no password
