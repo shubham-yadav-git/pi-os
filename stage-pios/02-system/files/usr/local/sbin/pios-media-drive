@@ -16,9 +16,16 @@ prepare)
     mkdir -p /run/pios
     if mountpoint -q "$root"; then ln -sfn "$root" "$view"; exit 0; fi
     ln -sfn "$root/.nodrive" "$view"
-    chattr -R -i "$root"
-    for f in "${folders[@]}"; do mkdir -p "$root/$f"; done
-    chattr -R +i "$root"    # not even root in a container can write here
+    # Only our own empty folders are touched, never anything mounted on top of them.
+    paths=("$root")
+    for f in "${folders[@]}"; do
+        p=$root; IFS=/ read -ra parts <<< "$f"
+        for x in "${parts[@]}"; do p+=/$x; paths+=("$p"); done
+    done
+    for p in "${paths[@]}"; do
+        [ -d "$p" ] || { chattr -i "$(dirname "$p")"; mkdir "$p"; }
+    done
+    for p in "${paths[@]}"; do mountpoint -q "$p" || chattr +i "$p"; done   # stops even root in a container
     ;;
 attached)
     mkdir -p /run/pios
