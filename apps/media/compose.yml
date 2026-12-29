@@ -31,6 +31,8 @@ services:
       - { type: bind, source: /data/apps/audiobookshelf/config, target: /config, bind: { create_host_path: false } }
       - { type: bind, source: /data/apps/audiobookshelf/metadata, target: /metadata, bind: { create_host_path: false } }
       - { type: bind, source: /mnt/media/audioBookShelf, target: /audiobooks, bind: { create_host_path: false } }
+      # the database also holds this older path for the same files
+      - { type: bind, source: /mnt/media/audioBookShelf, target: /audioBookShelf, bind: { create_host_path: false } }
       # rslave: a later OneDrive mount or remount shows up inside the container
       - { type: bind, source: /data/onedrive-audiobooks, target: /onedrive-audiobooks, read_only: true, bind: { create_host_path: true, propagation: rslave } }
     healthcheck: { <<: *health, test: [CMD, node, -e, "fetch('http://localhost:80/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"] }
