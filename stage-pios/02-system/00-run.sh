@@ -22,7 +22,8 @@ on_chroot <<'EOF'
 # Apps are started by pios.target, after remote access is up.
 systemctl disable docker.service docker.socket containerd.service
 systemctl enable ssh.service tailscaled.service pios-firstboot.service pios-health.timer pios-backup.timer nftables.service
-systemctl set-default pios.target
+systemctl set-default multi-user.target
+systemctl enable pios.target
 systemctl --global enable ytplayer.service
 # Not needed on every boot of a server.
 systemctl disable e2scrub_reap.service udisks2.service

@@ -5,3 +5,8 @@ Requires=multi-user.target
 After=multi-user.target
 Wants=docker.service pios-app@media.service pios-app@home.service pios-forwarder.service pios-onedrive.service pios-first-login-done.service
 AllowIsolate=yes
+
+# Pulled in by multi-user.target, not by being the default target: Pi OS resets the default
+# (raspi-config do_boot_behaviour) when it creates the first user.
+[Install]
+WantedBy=multi-user.target

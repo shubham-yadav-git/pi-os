@@ -1,3 +1,4 @@
+enable pios.target
 # On the very first boot systemd re-enables every installed service unless a preset says no.
 # Started by pios.target, after SSH and Tailscale:
 disable docker.service
