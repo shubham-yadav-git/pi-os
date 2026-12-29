@@ -1,3 +1,6 @@
+- greeting:
+    text_size: xl
+    text: "Checking" # pios-health
 - resources:
     cpu: true
     memory: true

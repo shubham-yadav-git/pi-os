@@ -1,7 +1,6 @@
 [Unit]
-Description=pi-os: restart containers that report unhealthy
+Description=pi-os: restart unhealthy containers and look for problems
 After=docker.service
-Requisite=docker.service
 
 [Service]
 Type=oneshot

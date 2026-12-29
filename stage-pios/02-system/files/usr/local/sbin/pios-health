@@ -1,7 +1,50 @@
 #!/bin/bash
-# Docker marks containers unhealthy but does not restart them. This does.
+# Every 2 minutes: restart containers that report unhealthy (Docker only marks them), and
+# collect problems worth knowing about for "pios status" and the dashboard.
 set -u
-docker ps --filter health=unhealthy --format '{{.Names}}' | while read -r name; do
-    echo "restarting unhealthy container: $name"
-    docker restart "$name" </dev/null
+DISK_WARN=${DISK_WARN:-85}              # percent used
+BACKUP_MAX_HOURS=${BACKUP_MAX_HOURS:-50}  # nightly backup, so this allows one missed night
+out=/run/pios/problems; widgets=/data/apps/homepage/widgets.yaml
+
+if systemctl -q is-active docker; then
+    docker ps --filter health=unhealthy --format '{{.Names}}' | while read -r name; do
+        echo "restarting unhealthy container: $name"
+        docker restart "$name" </dev/null
+    done
+fi
+
+problems=()
+for m in / /data; do
+    mountpoint -q "$m" || { problems+=("$m is not mounted"); continue; }
+    used=$(df --output=pcent "$m" | tail -1 | tr -dc 0-9)
+    [ "$used" -lt "$DISK_WARN" ] || problems+=("disk $m is $used% full")
 done
+while read -r unit _; do
+    [ -z "$unit" ] || problems+=("${unit%.service} failed")
+done < <(systemctl --failed --no-legend --plain)
+if [ -n "$(ls -A /data/apps 2>/dev/null)" ]; then
+    last=$(find /data/backups -mindepth 1 -maxdepth 1 -type d -name '20*' -printf '%T@\n' 2>/dev/null | sort -n | tail -1)
+    up=$(cut -d. -f1 /proc/uptime)
+    if [ -z "$last" ]; then
+        [ "$up" -lt 90000 ] || problems+=("no backup has been made yet")
+    else
+        age=$(( ($(date +%s) - ${last%.*}) / 3600 ))
+        # after a long power-off, give the missed backup an hour to run first
+        [ "$age" -lt "$BACKUP_MAX_HOURS" ] || [ "$up" -lt 3600 ] || problems+=("last backup is $age hours old")
+    fi
+fi
+
+mkdir -p /run/pios
+new=$(printf '%s\n' "${problems[@]}")
+if [ "$new" != "$(cat "$out" 2>/dev/null)" ]; then
+    echo "${new:-no problems}"
+fi
+printf '%s\n' "$new" > "$out"
+
+# The dashboard's top line; the marker keeps the user's other widgets untouched.
+if [ -f "$widgets" ] && grep -q '# pios-health$' "$widgets"; then
+    text="All good"
+    [ -z "$new" ] || text="WARNING: $(paste -sd ';' "$out" | sed 's/;/; /g' | tr -d '"\\|&')"
+    line="    text: \"$text\" # pios-health"
+    grep -qxF -- "$line" "$widgets" || sed -i "s|^    text: .*# pios-health\$|$line|" "$widgets"
+fi
