@@ -1,0 +1,28 @@
+#!/bin/bash
+# pios dashboard on|off   start or stop the dashboard
+# pios status             short health overview
+set -euo pipefail
+dash() { docker compose -f /opt/pios/apps/dashboard/compose.yml "$@"; }
+case "${1:-} ${2:-}" in
+"dashboard on")
+    mkdir -p /data/apps/homepage
+    cp -rn /opt/pios/apps/dashboard/config/. /data/apps/homepage/
+    name=$(hostname)
+    hosts="$name:3000,$name.local:3000,localhost:3000"
+    for ip in $(hostname -I); do case $ip in *:*) ;; *) hosts+=",$ip:3000" ;; esac; done
+    ts=$(tailscale status --json 2>/dev/null | jq -r '.Self.DNSName // empty' | sed 's/\.$//') || ts=
+    [ -z "$ts" ] || hosts+=",$ts:3000"
+    export HOMEPAGE_ALLOWED_HOSTS=$hosts HOMEPAGE_VAR_HOST=$name
+    dash up -d
+    echo "Dashboard: http://$name:3000"
+    ;;
+"dashboard off") dash down ;;
+"status ")
+    systemctl is-system-running || true
+    systemctl --failed --no-legend --plain
+    docker ps --format '{{.Names}}\t{{.Status}}'
+    free -h | sed -n 1,2p
+    df -h / /data /mnt/media 2>/dev/null || true
+    ;;
+*) sed -n '2,3s/^# //p' "$0"; exit 2 ;;
+esac
