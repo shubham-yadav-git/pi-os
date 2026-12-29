@@ -44,6 +44,8 @@ home=$(getent passwd 1000 | cut -d: -f6)
 if [ -d "$home/ytplayer" ]; then
     tar -czf "$tmp/home.tar.gz" --exclude=venv --exclude=__pycache__ -C "$home" ytplayer
 fi
+# Bluetooth pairings (the Echo).
+[ ! -d /var/lib/bluetooth ] || tar -czf "$tmp/bluetooth.tar.gz" -C /var/lib bluetooth
 ( cd "$tmp" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + > SHA256SUMS )
 mv "$tmp" "$dest/$stamp"
 find "$dest" -mindepth 1 -maxdepth 1 -type d -name '20*' | sort | head -n -7 | xargs -r rm -rf

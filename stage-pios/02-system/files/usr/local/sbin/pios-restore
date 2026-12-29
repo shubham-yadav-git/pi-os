@@ -1,14 +1,49 @@
 #!/bin/bash
-# One-time move from the old system: sudo pios-restore /path/to/backup
-# Fills /data from a backup folder with db/ and files/. Never overwrites existing app data.
+# Fill an empty /data from a backup: sudo pios-restore /path/to/backup
+# Reads a nightly backup from pios-backup (files.tar.gz + db/) or the one-time copy of the
+# old system (files/ + db/). Never overwrites existing app data.
 set -euo pipefail
 umask 077
 src=$(realpath "${1:?usage: pios-restore BACKUP_FOLDER}")
 mountpoint -q "${DATA_CHECK:-/data}" || { echo "/data is not mounted"; exit 1; }
-[ -d "$src/db" ] && [ -d "$src/files" ] || { echo "$src is not a backup folder"; exit 1; }
+[ -d "$src/db" ] && { [ -d "$src/files" ] || [ -f "$src/files.tar.gz" ]; } || { echo "$src is not a backup folder"; exit 1; }
 [ -z "$(ls -A /data/apps 2>/dev/null)" ] || { echo "/data/apps already has data; stopping"; exit 1; }
 ( cd "$src" && sha256sum --quiet -c SHA256SUMS ) || { echo "backup is damaged"; exit 1; }
 user=$(getent passwd 1000 | cut -d: -f1); home=$(getent passwd 1000 | cut -d: -f6)
+
+make_venvs() {
+    if [ -d /data/apps/forwarder ]; then
+        sudo -u "$user" python3 -m venv /data/apps/forwarder/venv
+        sudo -u "$user" /data/apps/forwarder/venv/bin/pip -q install telethon
+    fi
+    if [ -d "$home/ytplayer" ]; then
+        sudo -u "$user" python3 -m venv "$home/ytplayer/venv"
+        sudo -u "$user" "$home/ytplayer/venv/bin/pip" -q install 'yt-dlp[default]'
+        loginctl enable-linger "$user"
+    fi
+}
+finish() {
+    [ -n "${SKIP_NETWORK:-}" ] || make_venvs
+    echo "Restored to /data. Nothing has been started. Make sure no other copy of this system is running, then reboot."
+    exit 0
+}
+
+if [ -f "$src/files.tar.gz" ]; then
+    [ -z "$(ls -A /data/config 2>/dev/null)" ] || { echo "/data/config already has settings; stopping"; exit 1; }
+    tar -xpzf "$src/files.tar.gz" --numeric-owner -C /data
+    for db in "$src"/db/*; do
+        [ -e "$db" ] || continue
+        rel=$(basename "$db"); out=/data/${rel//__//}; dir=$(dirname "$out")
+        mode=0644; [[ $out != *.session ]] || mode=0600
+        [ -d "$dir" ] || { echo "no folder for $rel"; exit 1; }
+        install -m "$mode" -o "$(stat -c %u "$dir")" -g "$(stat -c %g "$dir")" "$db" "$out"
+    done
+    rm -f /data/apps/{sonarr,radarr,prowlarr}/*.pid
+    [ ! -f "$src/home.tar.gz" ] || tar -xpzf "$src/home.tar.gz" --numeric-owner -C "$home"
+    [ ! -f "$src/bluetooth.tar.gz" ] || tar -xpzf "$src/bluetooth.tar.gz" --numeric-owner -C /var/lib
+    finish
+fi
+
 t=$(mktemp -d /data/.restore.XXXX); trap 'rm -rf "$t"' EXIT
 for a in "$src"/files/*.tar.gz; do tar -xzf "$a" -C "$t"; done
 old=$(find "$t/home" -mindepth 1 -maxdepth 1 -type d | head -1)
@@ -45,12 +80,7 @@ sed -nE 's/^ExecStart=.*rclone mount ([^ ]+) .*/ONEDRIVE_PATH=\1/p' "$t/etc/syst
 chown -R 1000:1000 /data/apps/{sonarr,radarr,prowlarr,qbittorrent,emby,organizer,forwarder}
 chown -R root:root /data/apps/{homeassistant,music-assistant,audiobookshelf}
 if [ -z "${SKIP_NETWORK:-}" ]; then
-    sudo -u "$user" python3 -m venv /data/apps/forwarder/venv
-    sudo -u "$user" /data/apps/forwarder/venv/bin/pip -q install telethon
     sudo -u "$user" mkdir -p "$home/ytplayer"
     install -o 1000 -g 1000 -m 0644 "$old"/ytplayer/{server.py,echo_mac} "$home/ytplayer/"
-    sudo -u "$user" python3 -m venv "$home/ytplayer/venv"
-    sudo -u "$user" "$home/ytplayer/venv/bin/pip" -q install 'yt-dlp[default]'
-    loginctl enable-linger "$user"
 fi
-echo "Restored to /data. Nothing has been started. Make sure the old system is off, then reboot."
+finish
