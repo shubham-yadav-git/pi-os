@@ -1,0 +1,24 @@
+[Unit]
+Description=Telegram message forwarder
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/data
+ConditionPathExists=/data/apps/forwarder/message_forwarder.py
+
+[Service]
+User=1000
+Group=1000
+# The login session file is looked up in the working directory.
+WorkingDirectory=/data/apps/forwarder
+ExecStart=/data/apps/forwarder/venv/bin/python message_forwarder.py
+Restart=always
+RestartSec=30
+MemoryMax=256M
+# The script prints chat names constantly: that grew a 35 GB log before.
+StandardOutput=null
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/apps/forwarder
+
+[Install]
+WantedBy=multi-user.target

@@ -14,5 +14,7 @@ LABEL=media      /mnt/media  auto  noatime,nofail,x-systemd.device-timeout=15s  
 EOF
 
 on_chroot <<'EOF'
-systemctl enable pios-firstboot.service pios-app@media.service pios-app@home.service pios-health.timer nftables.service
+systemctl enable pios-firstboot.service pios-app@media.service pios-app@home.service pios-health.timer pios-backup.timer \
+    pios-forwarder.service pios-onedrive.service nftables.service
+systemctl --global enable ytplayer.service
 EOF

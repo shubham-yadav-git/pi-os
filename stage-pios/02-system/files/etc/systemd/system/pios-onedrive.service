@@ -1,0 +1,21 @@
+[Unit]
+Description=Read-only OneDrive audiobook mount
+After=network-online.target
+Wants=network-online.target
+Before=pios-app@media.service
+RequiresMountsFor=/data
+ConditionPathExists=/data/config/rclone.conf
+ConditionPathExists=/data/config/onedrive.env
+
+[Service]
+Type=notify
+EnvironmentFile=/data/config/onedrive.env
+ExecStartPre=/usr/bin/mkdir -p /data/onedrive-audiobooks /data/cache/rclone
+ExecStart=/usr/bin/rclone mount ${ONEDRIVE_PATH} /data/onedrive-audiobooks --config /data/config/rclone.conf --read-only --allow-other --uid 1000 --gid 1000 --vfs-cache-mode full --vfs-cache-max-size 5G --cache-dir /data/cache/rclone --dir-cache-time 5m
+ExecStop=/usr/bin/fusermount3 -uz /data/onedrive-audiobooks
+Restart=on-failure
+RestartSec=30
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

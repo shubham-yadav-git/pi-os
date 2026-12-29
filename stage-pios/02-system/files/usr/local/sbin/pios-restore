@@ -1,0 +1,56 @@
+#!/bin/bash
+# One-time move from the old system: sudo pios-restore /path/to/backup
+# Fills /data from a backup folder with db/ and files/. Never overwrites existing app data.
+set -euo pipefail
+umask 077
+src=$(realpath "${1:?usage: pios-restore BACKUP_FOLDER}")
+mountpoint -q "${DATA_CHECK:-/data}" || { echo "/data is not mounted"; exit 1; }
+[ -d "$src/db" ] && [ -d "$src/files" ] || { echo "$src is not a backup folder"; exit 1; }
+[ -z "$(ls -A /data/apps 2>/dev/null)" ] || { echo "/data/apps already has data; stopping"; exit 1; }
+( cd "$src" && sha256sum --quiet -c SHA256SUMS ) || { echo "backup is damaged"; exit 1; }
+user=$(getent passwd 1000 | cut -d: -f1); home=$(getent passwd 1000 | cut -d: -f6)
+t=$(mktemp -d /data/.restore.XXXX); trap 'rm -rf "$t"' EXIT
+for a in "$src"/files/*.tar.gz; do tar -xzf "$a" -C "$t"; done
+old=$(find "$t/home" -mindepth 1 -maxdepth 1 -type d | head -1)
+declare -A map=(
+    [appData/sonarr]=sonarr [appData/radarr/config]=radarr [appData/prowlarr/config]=prowlarr
+    [appData/qbittorrent]=qbittorrent [appdata/audiobookshelf]=audiobookshelf [appdata/emby]=emby
+    [homeassistant]=homeassistant [music-assistant]=music-assistant
+)
+mkdir -p /data/{apps,config}; chmod 755 /data/apps
+for from in "${!map[@]}"; do
+    [ -d "$old/$from" ] || { echo "missing in backup: $from"; continue; }
+    mv "$old/$from" "/data/apps/${map[$from]}"
+    prefix=${from//\//__}__
+    for db in "$src/db/$prefix"*; do
+        [ -e "$db" ] || continue
+        rel=$(basename "$db"); rel=${rel#"$prefix"}; rel=${rel//__//}
+        install -D -m 0644 "$db" "/data/apps/${map[$from]}/$rel"
+    done
+done
+rm -f /data/apps/{sonarr,radarr,prowlarr}/*.pid
+mkdir -p /data/apps/{organizer,forwarder}
+install -m 0644 "$old/scripts/abs_uploader.py" /data/apps/organizer/
+install -m 0600 "$old/appData/scripts/message_forwarder.py" /data/apps/forwarder/
+cp "$src"/db/session_name.session* /data/apps/forwarder/ 2>/dev/null || echo "Telegram will ask for a new login"
+# App secrets: from the old compose file straight into a root-only file, never printed.
+{
+    echo TZ=Asia/Kolkata
+    sed -nE 's/^ *- (ABS_TOKEN|ABS_LIBRARY|ABS_FOLDER|QBT_USER|QBT_PASS)=(.*)$/\1=\2/p' "$old/appData/audiobookbay/docker-compose.yml"
+} > /data/config/media.env
+echo TZ=Asia/Kolkata > /data/config/home.env
+install -m 0600 "$old/.config/rclone/rclone.conf" /data/config/rclone.conf
+sed -nE 's/^ExecStart=.*rclone mount ([^ ]+) .*/ONEDRIVE_PATH=\1/p' "$t/etc/systemd/system/rclone-onedrive-audiobooks.service" > /data/config/onedrive.env
+[ -d "$t/var/lib/bluetooth" ] && cp -an "$t/var/lib/bluetooth/." /var/lib/bluetooth/
+chown -R 1000:1000 /data/apps/{sonarr,radarr,prowlarr,qbittorrent,emby,organizer,forwarder}
+chown -R root:root /data/apps/{homeassistant,music-assistant,audiobookshelf}
+if [ -z "${SKIP_NETWORK:-}" ]; then
+    sudo -u "$user" python3 -m venv /data/apps/forwarder/venv
+    sudo -u "$user" /data/apps/forwarder/venv/bin/pip -q install telethon
+    sudo -u "$user" mkdir -p "$home/ytplayer"
+    install -o 1000 -g 1000 -m 0644 "$old"/ytplayer/{server.py,echo_mac} "$home/ytplayer/"
+    sudo -u "$user" python3 -m venv "$home/ytplayer/venv"
+    sudo -u "$user" "$home/ytplayer/venv/bin/pip" -q install 'yt-dlp[default]'
+    loginctl enable-linger "$user"
+fi
+echo "Restored to /data. Nothing has been started. Make sure the old system is off, then reboot."

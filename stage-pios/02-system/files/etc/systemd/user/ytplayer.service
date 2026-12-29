@@ -1,0 +1,13 @@
+[Unit]
+Description=YouTube audio player for the Echo (Bluetooth)
+After=pipewire.service wireplumber.service
+ConditionPathExists=%h/ytplayer/server.py
+
+[Service]
+ExecStart=/usr/bin/python3 %h/ytplayer/server.py
+Restart=on-failure
+RestartSec=10
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target
