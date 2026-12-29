@@ -9,17 +9,34 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/db"
 cd /data
 fail=0
+# Some apps (Music Assistant) lock their database for good, so .backup cannot read it.
+# Copy the files instead, and accept the copy only if nothing changed meanwhile.
+sums() { local x; for x in "$1" "$1-wal" "$1-journal"; do [ ! -e "$x" ] || sha256sum "$x"; done; }
+copy_locked() {
+    local f=$1 out=$2 before x
+    for _ in 1 2 3 4 5; do
+        rm -f "$out" "$out-wal" "$out-journal"
+        before=$(sums "$f")
+        for x in "" -wal -journal; do [ ! -e "$f$x" ] || cp "$f$x" "$out$x" || true; done
+        if [ "$before" = "$(sums "$f")" ]; then
+            # opening it folds the -wal file into the copy
+            [ "$(sqlite3 "$out" 'pragma wal_checkpoint(truncate); pragma integrity_check' | tail -1)" = ok ] && return 0
+        fi
+        sleep 3
+    done
+    return 1
+}
 while IFS= read -r -d '' f; do
     out="$tmp/db/${f//\//__}"
     # .backup gives a consistent copy while the app keeps running
-    if ! timeout 120 sqlite3 -readonly "$f" ".timeout 10000" ".backup '$out'" ||
-       [ "$(sqlite3 "$out" 'pragma integrity_check' | head -1)" != ok ]; then
+    if { ! timeout 120 sqlite3 -readonly "$f" ".timeout 5000" ".backup '$out'" 2>/dev/null ||
+         [ "$(sqlite3 "$out" 'pragma integrity_check' | head -1)" != ok ]; } && ! copy_locked "$f" "$out"; then
         echo "could not back up $f"; fail=1; rm -f "$out"
     fi
-done < <(find apps -xdev \( -name '*.db' -o -name '*.sqlite' -o -name '*.session' \) -size +0 ! -name 'logs.db' -print0)
+done < <(find apps -xdev -name .cache -prune -o \( -name '*.db' -o -name '*.sqlite' -o -name '*.session' \) -size +0 ! -name 'logs.db' -print0)
 rc=0
 tar -czf "$tmp/files.tar.gz" --warning=no-file-changed --exclude='*.db' --exclude='*.db-*' --exclude='*.sqlite' --exclude='*.sqlite-*' \
-    --exclude='*.session' --exclude='*.session-journal' --exclude=logs --exclude=cache --exclude=venv --exclude=MediaCover \
+    --exclude='*.session' --exclude='*.session-journal' --exclude=logs --exclude=cache --exclude=.cache --exclude=venv --exclude=MediaCover \
     --exclude=transcoding-temp --exclude=metadata/backups apps config || rc=$?
 [ "$rc" -le 1 ] || exit "$rc"     # 1 only means a file changed while being read
 mv "$tmp" "$dest/$stamp"

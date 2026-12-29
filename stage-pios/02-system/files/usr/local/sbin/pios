@@ -11,10 +11,10 @@ case "${1:-} ${2:-}" in
     hosts="$name:3000,$name.local:3000,localhost:3000"
     for ip in $(hostname -I); do case $ip in *:*) ;; *) hosts+=",$ip:3000" ;; esac; done
     ts=$(tailscale status --json 2>/dev/null | jq -r '.Self.DNSName // empty' | sed 's/\.$//') || ts=
-    [ -z "$ts" ] || hosts+=",$ts:3000"
-    export HOMEPAGE_ALLOWED_HOSTS=$hosts HOMEPAGE_VAR_HOST=$name
+    [ -z "$ts" ] || hosts+=",$ts:3000,${ts%%.*}:3000"
+    export HOMEPAGE_ALLOWED_HOSTS=$hosts HOMEPAGE_VAR_HOST=$name.local
     dash up -d
-    echo "Dashboard: http://$name:3000"
+    echo "Dashboard: http://$name.local:3000"
     ;;
 "dashboard off") dash down ;;
 "status ")
